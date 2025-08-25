@@ -144,23 +144,13 @@ const snled27351_led_t PROGMEM g_snled27351_leds[SNLED27351_LED_COUNT] = {
 
 #endif
 
-enum __layers {
-    WIN_B,
-    WIN_W,
-    WIN_FN,
-    MAC_B,
-    MAC_W,
-    MAC_FN
-};
-
 // clang-format on
 void led_init_ports(void) {
-    // set our LED pings as output
-    setPinOutput(LED_CAPS_LOCK_PIN); // LED1 Num Lock
-    writePinLow(LED_CAPS_LOCK_PIN);
+    /*setPinOutput(LED_CAPS_LOCK_PIN); // LED1 Caps Lock*/
+    /*writePinLow(LED_CAPS_LOCK_PIN);*/
     setPinOutput(LED_MAC_OS_PIN); // LDE2 MAC\WIN
     writePinLow(LED_MAC_OS_PIN);
-    setPinOutput(LED_WIN_LOCK_PIN); // LED3 Win Lock
+    setPinOutput(LED_WIN_LOCK_PIN); // LED3 Gui Lock
     writePinLow(LED_WIN_LOCK_PIN);
 }
 
@@ -169,7 +159,8 @@ void housekeeping_task_kb(void) {
     static uint32_t last_time = 0;
     if (timer_elapsed32(last_time) >= 1) {
         last_time = timer_read32();
-        writePin(LED_MAC_OS_PIN, default_layer_state & ((1<<MAC_B)|(1<<MAC_W)));
+        /*writePin(LED_MAC_OS_PIN, default_layer_state & ((1<<_STOCK)|(1<<_RGB)));*/
+        /*writePin(LED_MAC_OS_PIN, default_layer_state & (1<<_STOCK));*/
         writePin(LED_WIN_LOCK_PIN, keymap_config.no_gui);
     }
 }
@@ -178,83 +169,15 @@ bool dip_switch_update_kb(uint8_t index, bool active) {
     if (!dip_switch_update_user(index, active)) {
         return false;
     }
+
     switch (index) {
         case 0:
-            if (active) {
-                if (default_layer_state & (1<<MAC_W)) {
-                    set_single_persistent_default_layer(MAC_W);
-                    layer_on(MAC_B);
-                } else {
-                    set_single_persistent_default_layer(MAC_B);
-                    layer_off(WIN_W);
-                }
-                keymap_config.no_gui = 0;
-            } else {
-                if (default_layer_state & (1<<MAC_W)) {
-                    set_single_persistent_default_layer(WIN_W);
-                    layer_on(WIN_B);
-                } else {
-                    set_single_persistent_default_layer(WIN_B);
-                    layer_off(MAC_W);
-                }
-            }
+            layer_move(active);
+            set_single_persistent_default_layer(active);
+            return false;
         default:
             break;
     }
-    return true;
-}
 
-bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
-    if (!process_record_user(keycode, record)) {
-        return false;
-    }
-    switch (keycode) {
-#ifndef DISABLE_5075_KEYCODES
-        case TG(WIN_W):
-            if (record->event.pressed) {
-                if (layer_state_cmp(default_layer_state, WIN_W)) {
-                    set_single_persistent_default_layer(WIN_B);
-                    layer_off(WIN_W);
-                } else {
-                    set_single_persistent_default_layer(WIN_W);
-                    layer_on(WIN_B);
-                }
-            }
-            return false;
-        case TG(MAC_W):
-            if (record->event.pressed) {
-                if (layer_state_cmp(default_layer_state, MAC_W)) {
-                    set_single_persistent_default_layer(MAC_B);
-                    layer_off(MAC_W);
-                } else {
-                    set_single_persistent_default_layer(MAC_W);
-                    layer_on(MAC_B);
-                }
-            }
-            return false;
-        case GU_TOGG:
-            if (record->event.pressed) {
-                writePin(LED_WIN_LOCK_PIN, !keymap_config.no_gui);
-            }
-            return true;
-        case RGB_TOG:
-            if (record->event.pressed) {
-                switch (rgb_matrix_get_flags()) {
-                    case LED_FLAG_ALL: {
-                        rgb_matrix_set_flags(LED_FLAG_NONE);
-                    } break;
-                    default: {
-                        rgb_matrix_set_flags(LED_FLAG_ALL);
-                    } break;
-                }
-            }
-            if (!rgb_matrix_is_enabled()) {
-                rgb_matrix_set_flags(LED_FLAG_ALL);
-                rgb_matrix_enable();
-            }
-            return false;
-#endif//DISABLE_5075_KEYCODES
-        default:
-            return true;
-    }
+    return true;
 }
