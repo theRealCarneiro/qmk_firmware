@@ -145,13 +145,15 @@ const snled27351_led_t PROGMEM g_snled27351_leds[SNLED27351_LED_COUNT] = {
 #endif
 
 // clang-format on
-void led_init_ports(void) {
-    /*setPinOutput(LED_CAPS_LOCK_PIN); // LED1 Caps Lock*/
-    /*writePinLow(LED_CAPS_LOCK_PIN);*/
-    setPinOutput(LED_MAC_OS_PIN); // LDE2 MAC\WIN
-    writePinLow(LED_MAC_OS_PIN);
-    setPinOutput(LED_WIN_LOCK_PIN); // LED3 Gui Lock
-    writePinLow(LED_WIN_LOCK_PIN);
+// Caps Lock (A15) is driven by QMK's indicators.caps_lock; Akko overrode
+// led_init_ports() here, which skipped QMK's setup of that pin.
+void keyboard_pre_init_kb(void) {
+    gpio_set_pin_output(LED_MAC_OS_PIN); // LED2 MAC\WIN
+    gpio_write_pin_low(LED_MAC_OS_PIN);
+    gpio_set_pin_output(LED_WIN_LOCK_PIN); // LED3 Gui Lock
+    gpio_write_pin_low(LED_WIN_LOCK_PIN);
+
+    keyboard_pre_init_user();
 }
 
 void housekeeping_task_kb(void) {
@@ -159,9 +161,9 @@ void housekeeping_task_kb(void) {
     static uint32_t last_time = 0;
     if (timer_elapsed32(last_time) >= 1) {
         last_time = timer_read32();
-        /*writePin(LED_MAC_OS_PIN, default_layer_state & ((1<<_STOCK)|(1<<_RGB)));*/
-        /*writePin(LED_MAC_OS_PIN, default_layer_state & (1<<_STOCK));*/
-        writePin(LED_WIN_LOCK_PIN, keymap_config.no_gui);
+        /*gpio_write_pin(LED_MAC_OS_PIN, default_layer_state & ((1<<_STOCK)|(1<<_RGB)));*/
+        /*gpio_write_pin(LED_MAC_OS_PIN, default_layer_state & (1<<_STOCK));*/
+        gpio_write_pin(LED_WIN_LOCK_PIN, keymap_config.no_gui);
     }
 }
 
