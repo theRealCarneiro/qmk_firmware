@@ -69,6 +69,7 @@ static uint32_t rec_time;
 bool test_white_light_flag = false;
 HSV start_hsv;
 bool no_record_fg;
+extern bool rk_bat_req_flag;
 bool lower_sleep = false;
 uint8_t buff[]   = {14, 8, 2, 1, 1, 1, 1, 1, 1, 1, 0};
 
@@ -723,7 +724,8 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
         } break;
         case HS_BATQ: {
             extern bool rk_bat_req_flag;
-            rk_bat_req_flag = (confinfo.devs != DEVS_USB) && record->event.pressed;
+            // Battery level is polled in USB mode too, so allow it there.
+            rk_bat_req_flag = record->event.pressed;
             return false;
         } break;
         case HS_DIR: {
@@ -1282,6 +1284,13 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
 
         return false;
     }
+    // HS_BATQ battery bar: shown only while the key is held, so draw it
+    // even when the user indicator code suppresses the board indicators.
+    if (rk_bat_req_flag) {
+        query();
+        return false;
+    }
+
 #ifdef RGBLIGHT_ENABLE
     if (rgb_matrix_indicators_advanced_user(led_min, led_max) != true) {
 
@@ -1325,7 +1334,6 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
 
     rgb_matrix_hs_indicator();
 
-    query();
     return true;
 }
 
