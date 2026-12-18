@@ -9,7 +9,6 @@
 // this work. Modern QMK supports it through RGBLIGHT_DRIVER = custom.
 
 #include "rgb_rgblight.h"
-#include "rgb_effect.h"
 #include "rgblight.h"
 
 rgb_t led[RGBLIGHT_LED_COUNT];
@@ -41,7 +40,6 @@ const rgblight_driver_t rgblight_driver = {
 };
 
 bool rgb_matrix_indicators_advanced_rgblight(uint8_t led_min, uint8_t led_max) {
-    rgb_effect_akko_task();
 
     for (uint8_t i = 0; i < RGBLIGHT_LED_COUNT; i++) {
         rgb_matrix_set_color(RGB_MATRIX_LED_COUNT - RGBLIGHT_LED_COUNT + i, led[i].r, led[i].g, led[i].b);

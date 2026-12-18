@@ -91,8 +91,6 @@
 #define RGBLIGHT_CUSTOM_DRIVER
 #define RGBLIGHT_DISABLE_KEYCODES
 
-#define breathing_val      100
-#define rainbow_mood       100
 #define LED_TYPE           RGB
 
 /* rgb_record */
