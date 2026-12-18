@@ -49,6 +49,7 @@ hs_rgb_indicator_t hs_rgb_indicators[HS_RGB_INDICATOR_COUNT];
 hs_rgb_indicator_t hs_rgb_bat[HS_RGB_BAT_COUNT];
 
 void rgb_blink_dir(void);
+void bat_low_power_check(void);
 void hs_reset_settings(void);
 void rgb_matrix_hs_indicator(void);
 void rgb_matrix_hs_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times);
@@ -950,12 +951,30 @@ void housekeeping_task_kb(void) { // loop
         hs_now_mode = MD_SND_CMD_DEVCTRL_CHARGING_STOP;
     }
 
-    if (!hs_current_time || timer_elapsed32(hs_current_time) > 1000) {
-
+    // Tell the module the charging state when it changes (and every 10 s as
+    // a refresh). The battery level is polled by wireless_task() in wireless
+    // mode; here only in USB mode. This used to send two frames every second
+    // in every mode, competing with key reports for the UART queue.
+    static uint8_t hs_last_mode = 0xFF;
+    static uint32_t hs_inqvol_time;
+    if (hs_now_mode != hs_last_mode || !hs_current_time || timer_elapsed32(hs_current_time) > 10000) {
+        hs_last_mode    = hs_now_mode;
         hs_current_time = timer_read32();
         md_send_devctrl(hs_now_mode);
-        md_send_devctrl(MD_SND_CMD_DEVCTRL_INQVOL);
     }
+    if (get_transport() == TRANSPORT_USB && timer_elapsed32(hs_inqvol_time) > 3000) {
+        hs_inqvol_time = timer_read32();
+        md_inquire_bat();
+    }
+
+    // These used to run from the RGB matrix indicator callback, which QMK
+    // skips while RGB is off: EE_CLR long press and the low-battery shutdown
+    // did nothing with the lights disabled.
+    if (ee_clr_timer && timer_elapsed32(ee_clr_timer) > 3000) {
+        hs_reset_settings();
+        ee_clr_timer = 0;
+    }
+    bat_low_power_check();
 
     if (charging_state) {
         gpio_write_pin(HS_LED_BOOSTING_PIN, 0);
@@ -1003,6 +1022,8 @@ void housekeeping_task_kb(void) { // loop
         }
         system_usb = false;
     }
+
+    housekeeping_task_user();
 }
 
 #ifdef RGB_MATRIX_ENABLE
@@ -1170,33 +1191,33 @@ void rgb_matrix_hs_bat(void) {
 }
 
 void bat_indicators(void) {
-    static uint32_t battery_process_time = 0;
-
     if (charging_state && (bat_full_flag)) {
         rgb_matrix_set_color(HS_MATRIX_BLINK_INDEX_BAT, 0x00, 0x00, 0x00);
-        battery_process_time = 0;
     } else if (charging_state) {
-
-        battery_process_time = 0;
         rgb_matrix_set_color(HS_MATRIX_BLINK_INDEX_BAT, 0x00, 0xFF, 0x00);
     } else if (*md_getp_bat() <= BATTERY_CAPACITY_LOW) {
-
         rgb_matrix_hs_bat_set(HS_MATRIX_BLINK_INDEX_BAT, (RGB){0xFF, 0x00, 0x00}, 250, 1);
-
-        if (*md_getp_bat() <= BATTERY_CAPACITY_STOP) {
-            if (!battery_process_time) {
-                battery_process_time = timer_read32();
-            }
-
-            if (battery_process_time && timer_elapsed32(battery_process_time) > 60000) {
-                battery_process_time = 0;
-                lower_sleep          = true;
-                lpwr_set_timeout_manual(true);
-            }
-        }
     } else {
         rgb_matrix_set_color(HS_MATRIX_BLINK_INDEX_BAT, 0x00, 0x00, 0x00);
+    }
+}
+
+// Shut down after a minute at empty battery (not charging). Runs from
+// housekeeping so it also works with RGB off.
+void bat_low_power_check(void) {
+    static uint32_t battery_process_time = 0;
+
+    if (charging_state || *md_getp_bat() > BATTERY_CAPACITY_STOP) {
         battery_process_time = 0;
+        return;
+    }
+    if (!battery_process_time) {
+        battery_process_time = timer_read32();
+    }
+    if (timer_elapsed32(battery_process_time) > 60000) {
+        battery_process_time = 0;
+        lower_sleep          = true;
+        lpwr_set_timeout_manual(true);
     }
 }
 
@@ -1309,11 +1330,6 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
         return false;
     }
 #endif
-
-    if (ee_clr_timer && timer_elapsed32(ee_clr_timer) > 3000) {
-        hs_reset_settings();
-        ee_clr_timer = 0;
-    }
 
     // if (host_keyboard_led_state().caps_lock)
     //     gpio_write_pin_low(HS_CAPS_PIN);

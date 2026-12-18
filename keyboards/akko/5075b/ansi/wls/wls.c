@@ -100,6 +100,7 @@ bool hs_rgb_blink_hook() {
                     lpwr_set_timeout_manual(true);
                 }
             }
+            break; // was an implicit fall-through into the CONNECTED case
         case MD_STATE_CONNECTED:
             if (hs_rgb_blink_get_timer() == 0x00) {
                 hs_rgb_blink_set_timer(timer_read32());
@@ -109,6 +110,7 @@ bool hs_rgb_blink_hook() {
                     lpwr_set_timeout_manual(true);
                 }
             }
+            break;
         default:
             break;
     }

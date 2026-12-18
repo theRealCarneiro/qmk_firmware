@@ -118,12 +118,29 @@ void md_receive_raw_cb(uint8_t *pdata, uint8_t len) {}
 void md_receive_host_cb(bool resume) __attribute__((weak));
 void md_receive_host_cb(bool resume) {}
 
+#ifndef MD_RECV_BYTE_TIMEOUT
+#    define MD_RECV_BYTE_TIMEOUT 20 // ms; drop a half-received frame after this gap
+#endif
+
 static void md_receive_msg_task(void) {
     static uint32_t data_count = 0x00;
     static uint8_t data_remain = 0x00;
+    static uint32_t last_byte_timer = 0x00;
 
     while (uart_available()) {
         uint8_t data = uart_read();
+
+        // A lost byte would otherwise leave the parser waiting mid-frame and
+        // swallow the start of the next frame.
+        if (data_count && sync_timer_elapsed32(last_byte_timer) > MD_RECV_BYTE_TIMEOUT) {
+            data_count = 0;
+        }
+        last_byte_timer = sync_timer_read32();
+
+        // Never write past the receive buffer, whatever the length bytes say.
+        if (data_count >= sizeof(md_rev_payload)) {
+            data_count = 0;
+        }
 
         switch (data_count) {
             case 0: { // cmd
@@ -161,6 +178,10 @@ static void md_receive_msg_task(void) {
 
                 // raw data
                 if ((md_rev_payload[0] == MD_REV_CMD_RAW) && (md_rev_payload[1] == MD_REV_CMD_RAW_OUT)) {
+                    if (data > MD_RAW_SIZE) { // bogus length, resync
+                        data_count = 0;
+                        continue;
+                    }
                     md_rev_payload[data_count++] = data;
                     data_remain                  = data + 1;
                     continue;
@@ -241,21 +262,30 @@ static void md_send_pkt_task(void) {
     switch (smsg_get_state()) {
         case smsg_state_busy: {
             if (sync_timer_elapsed32(smsg_timer) > (MD_SNED_PKT_TIMEOUT)) {
-                smsg_retry = 0;
                 smsg_set_state(smsg_state_retry);
             }
         } break;
         case smsg_state_retry: {
+            // The counter used to be reset on every timeout, so this limit was
+            // never reached and an un-ACKed frame was resent forever, blocking
+            // every report queued behind it.
             if (++smsg_retry > MD_SEND_PKT_RETRY) {
                 smsg_retry = 0;
                 smsg_pop();
+                // The module stopped answering on the UART (asleep or reset).
+                // Stop trusting the old link state so the next report
+                // re-selects the device and the module reports its state.
+                if (md_info.state == MD_STATE_CONNECTED) {
+                    md_info.state = MD_STATE_DISCONNECTED;
+                }
             }
             smsg_set_state(smsg_state_free);
         } break;
         case smsg_state_replied: {
+            smsg_retry = 0;
             smsg_pop();
             smsg_set_state(smsg_state_free);
-        } // break;
+        } // fall through: send the next frame right away
         case smsg_state_free: {
             uint32_t size = smsg_peek(md_pkt_payload);
             if (size) {
@@ -313,22 +343,22 @@ void md_send_pkt(uint8_t *data, uint32_t len) {
     uart_transmit(data, len);
 }
 
-void md_send_kb(uint8_t *data) {
+bool md_send_kb(uint8_t *data) {
     uint8_t sdata[MD_SND_CMD_KB_LEN + 2] = {0x00};
 
     sdata[0] = MD_SND_CMD_SEND_KB;
     memcpy(&sdata[1], data, sizeof(sdata) - 2);
     md_calc_check_sum(sdata, sizeof(sdata) - 1);
-    smsg_push(sdata, sizeof(sdata));
+    return smsg_push(sdata, sizeof(sdata));
 }
 
-void md_send_nkro(uint8_t *data) {
+bool md_send_nkro(uint8_t *data) {
     uint8_t sdata[MD_SND_CMD_NKRO_LEN + 2] = {0x00};
 
     sdata[0] = MD_SND_CMD_SEND_NKRO;
     memcpy(&sdata[1], data, sizeof(sdata) - 2);
     md_calc_check_sum(sdata, sizeof(sdata) - 1);
-    smsg_push(sdata, sizeof(sdata));
+    return smsg_push(sdata, sizeof(sdata));
 }
 
 void md_send_consumer(uint8_t *data) {

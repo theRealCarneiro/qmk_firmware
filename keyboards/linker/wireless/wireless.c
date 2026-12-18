@@ -4,14 +4,55 @@
 
 #include "quantum.h"
 #include "wireless.h"
+#include "smsg.h"
+#include "action_util.h"
 
 #ifndef WLS_INQUIRY_BAT_TIME
 #    define WLS_INQUIRY_BAT_TIME 3000
 #endif
 
-static uint8_t wls_devs = DEVS_USB;
+#ifndef WLS_RESELECT_INTERVAL
+#    define WLS_RESELECT_INTERVAL 5000 // ms between device re-selects while disconnected
+#endif
+
+static uint8_t wls_devs          = DEVS_USB;
+static uint32_t wls_select_timer = 0;
+#ifndef WLS_REPORT_REFRESH_DELAY
+#    define WLS_REPORT_REFRESH_DELAY 30 // ms of no new reports before re-sending the final state
+#endif
+
+// Set when a keyboard report could not be delivered (link down or queue
+// full), and after every report: once things are quiet the current key state
+// is sent again, so the host never keeps a key "held" whose release was lost
+// (dropped frame, or a late ACK that popped the next frame unsent).
+static bool wls_report_pending     = false;
+static bool wls_report_resending   = false;
+static uint32_t wls_report_timer   = 0;
+
+static void wireless_report_sent(void) {
+    if (!wls_report_resending) {
+        wls_report_pending = true;
+        wls_report_timer   = sync_timer_read32();
+    }
+}
 
 void last_matrix_activity_trigger(void);
+
+static bool is_key_pressed_nkro(const report_nkro_t *report, uint8_t usage) {
+    if ((usage >> 3) >= NKRO_REPORT_BITS) {
+        return false;
+    }
+    return report->bits[usage >> 3] & (1 << (usage & 7));
+}
+
+/* Re-select the current device so the module reconnects and reports its
+ * state. Rate-limited: re-sending the select on every report restarts the
+ * module's reconnect each time, so it may never finish while you type. */
+static void wireless_reselect(void) {
+    if (sync_timer_elapsed32(wls_select_timer) >= WLS_RESELECT_INTERVAL) {
+        wireless_devs_change(wls_devs, wls_devs, false);
+    }
+}
 
 uint8_t wireless_keyboard_leds(void);
 void wireless_send_keyboard(report_keyboard_t *report);
@@ -45,14 +86,18 @@ void wireless_send_keyboard(report_keyboard_t *report) {
     uint8_t wls_report_kb[MD_SND_CMD_KB_LEN] = {0};
 
     if (*md_getp_state() != MD_STATE_CONNECTED) {
-        wireless_devs_change(wls_devs, wls_devs, false);
+        wls_report_pending = true;
+        wireless_reselect();
         return;
     }
 
     if (report != NULL) {
-        memcpy(wls_report_kb, (uint8_t *)report, sizeof(wls_report_kb));
+        // Copy from mods: with KEYBOARD_SHARED_EP the struct starts with a
+        // report ID, which the module does not expect.
+        memcpy(wls_report_kb, (uint8_t *)&report->mods, sizeof(wls_report_kb));
     }
     md_send_kb(wls_report_kb);
+    wireless_report_sent();
 }
 
 void wireless_send_nkro(report_nkro_t *report) {
@@ -60,7 +105,8 @@ void wireless_send_nkro(report_nkro_t *report) {
     uint8_t wls_report_nkro[MD_SND_CMD_NKRO_LEN]  = {0};
 
     if (*md_getp_state() != MD_STATE_CONNECTED) {
-        wireless_devs_change(wls_devs, wls_devs, false);
+        wls_report_pending = true;
+        wireless_reselect();
         return;
     }
 
@@ -73,21 +119,15 @@ void wireless_send_nkro(report_nkro_t *report) {
             key_count += __builtin_popcount(temp_report_nkro.bits[i]);
         }
 
-        // find key up and del it.
-        for (uint8_t i = 0; i < KEYBOARD_REPORT_KEYS && temp_report_keyboard.keys[i]; i++) {
-            uint8_t usageid = 0x00;
-            uint8_t n;
-
-            for (uint8_t c = 0; c < key_count; c++) {
-                for (n = 0; n < NKRO_REPORT_BITS && !temp_report_nkro.bits[n]; n++) {}
-                usageid = (n << 3) | biton(temp_report_nkro.bits[n]);
-                del_key_bit(&temp_report_nkro, usageid);
-                if (usageid == temp_report_keyboard.keys[i]) {
-                    break;
-                }
+        // Drop released keys from the 6KRO slots. The old code consumed bits
+        // from a shared copy while searching, so later slots could not find
+        // keys that were still held, and it stopped at the first empty slot,
+        // so a key in a slot after a gap was never released (stuck key).
+        for (uint8_t i = 0; i < KEYBOARD_REPORT_KEYS; i++) {
+            if (!temp_report_keyboard.keys[i]) {
+                continue;
             }
-
-            if (usageid != temp_report_keyboard.keys[i]) {
+            if (!is_key_pressed_nkro(&temp_report_nkro, temp_report_keyboard.keys[i])) {
                 temp_report_keyboard.keys[i] = 0x00;
             }
         }
@@ -127,6 +167,7 @@ void wireless_send_nkro(report_nkro_t *report) {
 
     wireless_driver.send_keyboard(&temp_report_keyboard);
     md_send_nkro(wls_report_nkro);
+    wireless_report_sent();
 }
 
 void wireless_send_mouse(report_mouse_t *report) {
@@ -134,23 +175,25 @@ void wireless_send_mouse(report_mouse_t *report) {
         uint8_t buttons;
         int8_t x;
         int8_t y;
-        int8_t z;
+        int8_t v;
         int8_t h;
     } __attribute__((packed)) wls_report_mouse_t;
 
     wls_report_mouse_t wls_report_mouse = {0};
 
     if (*md_getp_state() != MD_STATE_CONNECTED) {
-        wireless_devs_change(wls_devs, wls_devs, false);
+        wireless_reselect();
         return;
     }
 
     if (report != NULL) {
+        // Module order is [buttons, x, y, v_wheel, h_wheel]; the wheels
+        // were swapped, so the vertical wheel scrolled sideways.
         wls_report_mouse.buttons = report->buttons;
         wls_report_mouse.x       = report->x;
         wls_report_mouse.y       = report->y;
-        wls_report_mouse.z       = report->h;
-        wls_report_mouse.h       = report->v;
+        wls_report_mouse.v       = report->v;
+        wls_report_mouse.h       = report->h;
     }
 
     md_send_mouse((uint8_t *)&wls_report_mouse);
@@ -160,7 +203,7 @@ void wireless_send_extra(report_extra_t *report) {
     uint16_t usage = 0;
 
     if (*md_getp_state() != MD_STATE_CONNECTED) {
-        wireless_devs_change(wls_devs, wls_devs, false);
+        wireless_reselect();
         return;
     }
 
@@ -202,6 +245,7 @@ void wireless_devs_change(uint8_t old_devs, uint8_t new_devs, bool reset) {
     wls_devs = new_devs;
     last_matrix_activity_trigger();
 
+    wls_select_timer = sync_timer_read32();
     md_devs_change(new_devs, reset);
     wireless_devs_change_kb(old_devs, new_devs, reset);
     wireless_devs_change_user(old_devs, new_devs, reset);
@@ -209,6 +253,34 @@ void wireless_devs_change(uint8_t old_devs, uint8_t new_devs, bool reset) {
 
 uint8_t wireless_get_current_devs(void) {
     return wls_devs;
+}
+
+/* QMK only sends a report when the key state changes, so a report that was
+ * lost is never retried and the host keeps the last delivered state: e.g. a
+ * key held forever, repeating. Re-send the current state once the link is up,
+ * the queue is empty and no new report came for WLS_REPORT_REFRESH_DELAY. */
+static void wireless_resend_pending_report(void) {
+    if (!wls_report_pending || get_transport() != TRANSPORT_WLS) {
+        return;
+    }
+    if (*md_getp_state() != MD_STATE_CONNECTED || smsg_is_busy()) {
+        return;
+    }
+    if (sync_timer_elapsed32(wls_report_timer) < WLS_REPORT_REFRESH_DELAY) {
+        return;
+    }
+
+    wls_report_pending   = false;
+    wls_report_resending = true;
+#ifdef NKRO_ENABLE
+    if (keymap_config.nkro) {
+        wireless_send_nkro(nkro_report);
+    } else
+#endif
+    {
+        wireless_send_keyboard(keyboard_report);
+    }
+    wls_report_resending = false;
 }
 
 void wireless_pre_task(void) __attribute__((weak));
@@ -222,6 +294,7 @@ void wireless_task(void) {
     wireless_pre_task();
     lpwr_task();
     md_main_task();
+    wireless_resend_pending_report();
     wireless_post_task();
 
     /* usb_remote_wakeup() should be invoked last so that we have chance

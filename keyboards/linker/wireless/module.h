@@ -103,8 +103,8 @@ enum {
 
 void md_init(void);
 void md_main_task(void);
-void md_send_kb(uint8_t *data);
-void md_send_nkro(uint8_t *data);
+bool md_send_kb(uint8_t *data);
+bool md_send_nkro(uint8_t *data);
 void md_send_consumer(uint8_t *data);
 void md_send_system(uint8_t *data);
 void md_send_fn(uint8_t *data);

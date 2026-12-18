@@ -58,8 +58,15 @@ void usb_transport_enable(bool enable) {
         }
     } else {
         if (USB_DRIVER.state == USB_ACTIVE) {
-            chibios_driver.send_keyboard(NULL);
-            chibios_driver.send_nkro(NULL);
+            // Release all keys on the USB host before leaving. The ChibiOS
+            // driver dereferences the report, so NULL (as before) sent
+            // whatever sits at address 0 as a keyboard report.
+            static report_keyboard_t empty_keyboard = {0};
+            chibios_driver.send_keyboard(&empty_keyboard);
+#ifdef NKRO_ENABLE
+            static report_nkro_t empty_nkro = {.report_id = REPORT_ID_NKRO};
+            chibios_driver.send_nkro(&empty_nkro);
+#endif
         }
 
 #if !defined(KEEP_USB_CONNECTION_IN_WIRELESS_MODE)
@@ -75,14 +82,16 @@ void set_transport(transport_t new_transport) {
     if (transport != new_transport) {
         transport = new_transport;
 
+        // Disable the old transport first, so its "release all keys" goes out
+        // before the new host driver takes over.
         switch (transport) {
             case TRANSPORT_USB: {
-                usb_transport_enable(true);
                 wls_transport_enable(false);
+                usb_transport_enable(true);
             } break;
             case TRANSPORT_WLS: {
-                wls_transport_enable(true);
                 usb_transport_enable(false);
+                wls_transport_enable(true);
             } break;
             default:
                 break;
