@@ -55,15 +55,10 @@
 #define SYSTEM_MAC_PIN                      C14
 
 /* UART */
-#define SERIAL_DRIVER                       SD3
-#define SD1_TX_PIN                          C10
-#define SD1_RX_PIN                          C11
-/* Modern QMK no longer maps SD1_* pins to UART_* */
-#define UART_DRIVER      SERIAL_DRIVER
-#define UART_TX_PIN      SD1_TX_PIN
-#define UART_RX_PIN      SD1_RX_PIN
-#define UART_TX_PAL_MODE 7
-#define UART_RX_PAL_MODE 7
+#define UART_DRIVER                         SD3
+#define UART_TX_PIN                         C10
+#define UART_RX_PIN                         C11
+#define UART_RX_PAL_MODE                    7 // also used directly by linker/wireless/lpwr_wb32.c
 
 /* Encoder */
 #define ENCODER_MAP_KEY_DELAY               1
@@ -87,11 +82,8 @@
 #define WS2812_SPI_DIVISOR 32
 /* RGB Light */
 #define RGBLIGHT_LED_COUNT 22
-#define RGBLED_NUM RGBLIGHT_LED_COUNT
-#define RGBLIGHT_CUSTOM_DRIVER
 #define RGBLIGHT_DISABLE_KEYCODES
 
-#define LED_TYPE           RGB
 
 /* rgb_record */
 #define ENABLE_RGB_MATRIX_RGBR_PLAY
@@ -99,5 +91,6 @@
 #define EECONFIG_CONFINFO_USE_SIZE (4 + 16)
 #define EECONFIG_RGBREC_USE_SIZE   (RGBREC_CHANNEL_NUM * MATRIX_ROWS * MATRIX_COLS * 2)
 #define EECONFIG_USER_DATA_SIZE    (EECONFIG_RGBREC_USE_SIZE + EECONFIG_CONFINFO_USE_SIZE)
-#define RGBREC_EECONFIG_ADDR       (uint8_t *)(EECONFIG_USER_DATABLOCK)
-#define CONFINFO_EECONFIG_ADDR     (uint32_t *)((uint32_t)RGBREC_EECONFIG_ADDR + (uint32_t)EECONFIG_RGBREC_USE_SIZE)
+/* offsets inside the user datablock */
+#define RGBREC_EECONFIG_OFFSET     0
+#define CONFINFO_EECONFIG_OFFSET   (EECONFIG_RGBREC_USE_SIZE)
