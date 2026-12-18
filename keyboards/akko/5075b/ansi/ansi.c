@@ -131,10 +131,13 @@ void keyboard_post_init_kb(void) {
     gpio_write_pin_high(A9);
 #endif
 
-    // gpio_set_pin_output(HS_WIN_LOCK_PIN);
-    // gpio_set_pin_output(HS_CAPS_PIN);
-    // gpio_set_pin_input_low(HS_WIN_LOCK_PIN);
-    // gpio_set_pin_input_low(HS_CAPS_PIN);
+    // Caps and Win-lock LEDs are not used on this board's ANSI firmware.
+    // They are active low: drive them high so they stay off instead of
+    // floating (the official firmware does the same).
+    gpio_set_pin_output(HS_WIN_LOCK_PIN);
+    gpio_write_pin_high(HS_WIN_LOCK_PIN);
+    gpio_set_pin_output(HS_CAPS_PIN);
+    gpio_write_pin_high(HS_CAPS_PIN);
 
 #ifdef MM_BT_DEF_PIN
     gpio_set_pin_input_high(MM_BT_DEF_PIN);
@@ -951,7 +954,6 @@ void housekeeping_task_kb(void) { // loop
 
     uint8_t hs_now_mode;
     static uint32_t hs_current_time;
-    static bool val_value = false;
 
     charging_state = gpio_read_pin(HS_BAT_CABLE_PIN);
 
@@ -990,20 +992,11 @@ void housekeeping_task_kb(void) { // loop
     }
     bat_low_power_check();
 
-    if (charging_state) {
-        gpio_write_pin(HS_LED_BOOSTING_PIN, 0);
-        if (!val_value) {
-            rgb_matrix_sethsv_noeeprom(start_hsv.h, start_hsv.s, 150);
-        }
-        val_value = true;
-
-    } else {
-        gpio_write_pin(HS_LED_BOOSTING_PIN, 1);
-        if (val_value) {
-            rgb_matrix_sethsv(start_hsv.h, start_hsv.s, start_hsv.v);
-        }
-        val_value = false;
-    }
+    // Akko also forced the RGB colour/brightness here on every cable
+    // plug/unplug (and wrote it to EEPROM on unplug). Removed: the brightness
+    // cap is already RGB_MATRIX_MAXIMUM_BRIGHTNESS, and per-power-source
+    // themes belong to the keymap.
+    gpio_write_pin(HS_LED_BOOSTING_PIN, charging_state ? 0 : 1);
 
     if (timer_elapsed32(hs_ct_time) > 3000 && hs_ct_time) {
         confinfo.ctrl_app_flag = !confinfo.ctrl_app_flag;
@@ -1204,16 +1197,26 @@ void rgb_matrix_hs_bat(void) {
     }
 }
 
-void bat_indicators(void) {
-    if (charging_state && (bat_full_flag)) {
-        rgb_matrix_set_color(HS_MATRIX_BLINK_INDEX_BAT, 0x00, 0x00, 0x00);
-    } else if (charging_state) {
-        rgb_matrix_set_color(HS_MATRIX_BLINK_INDEX_BAT, 0x00, 0xFF, 0x00);
-    } else if (*md_getp_bat() <= BATTERY_CAPACITY_LOW) {
-        rgb_matrix_hs_bat_set(HS_MATRIX_BLINK_INDEX_BAT, (RGB){0xFF, 0x00, 0x00}, 250, 1);
-    } else {
-        rgb_matrix_set_color(HS_MATRIX_BLINK_INDEX_BAT, 0x00, 0x00, 0x00);
+// Battery/charge indicator: the middle of the three small LEDs above the
+// arrows, which is the first LED of the WS2812 chain. It is drawn on every
+// frame, after everything else, so RGB effects never paint it:
+//   charging      -> green
+//   charge done   -> off
+//   on battery    -> red below 5 %, yellow below 20 %, otherwise off
+void bat_indicators(uint8_t led_min, uint8_t led_max) {
+    uint8_t bat = *md_getp_bat();
+    uint8_t r = 0x00, g = 0x00;
+
+    if (charging_state) {
+        if (!bat_full_flag) g = HS_BAT_LED_LEVEL;
+    } else if (bat < HS_BAT_LED_RED_BELOW) {
+        r = HS_BAT_LED_LEVEL;
+    } else if (bat < HS_BAT_LED_YELLOW_BELOW) {
+        r = HS_BAT_LED_LEVEL;
+        g = HS_BAT_LED_LEVEL;
     }
+
+    RGB_MATRIX_INDICATOR_SET_COLOR(HS_MATRIX_BLINK_INDEX_BAT, r, g, 0x00);
 }
 
 // Shut down after a minute at empty battery (not charging). Runs from
@@ -1330,6 +1333,8 @@ void rgb_matrix_hs_indicator(void) {
     }
 }
 
+static bool hs_indicators_advanced(uint8_t led_min, uint8_t led_max);
+
 bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
 
     if (test_white_light_flag) {
@@ -1338,6 +1343,18 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
 
         return false;
     }
+
+    bool ret = hs_indicators_advanced(led_min, led_max);
+
+#ifdef WIRELESS_ENABLE
+    // Last, so neither effects nor user indicators overwrite it.
+    bat_indicators(led_min, led_max);
+#endif
+
+    return ret;
+}
+
+static bool hs_indicators_advanced(uint8_t led_min, uint8_t led_max) {
     // HS_BATQ battery bar: shown only while the key is held, so draw it
     // even when the user indicator code suppresses the board indicators.
     if (rk_bat_req_flag) {
@@ -1372,8 +1389,6 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
     rgb_matrix_wls_indicator();
 
     if (enable_bat_indicators && !inqbat_flag && !rgbrec_is_started()) {
-        rgb_matrix_hs_bat();
-        bat_indicators();
         bat_indicator_cnt = timer_read32();
     }
 

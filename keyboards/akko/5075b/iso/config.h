@@ -4,9 +4,9 @@
 #pragma once
 
 #define USB_POWER_EN_PIN                    B1 // USB ENABLE pin
-#define LED_POWER_EN_PIN                    A5 // LED ENABLE pin
+#define LED_POWER_EN_PIN                    A8 // LED ENABLE pin (Akko official firmware switches A8 with RGB on/off and sleep; A5 is never used)
 #define HS_BAT_CABLE_PIN                    A7 // USB insertion detection pin
-#define HS_LED_BOOSTING_PIN                 A9 // LED BOOSTING
+#define HS_LED_BOOSTING_PIN                 B9 // LED BOOSTING (official firmware drives B9 from the cable state; A9 must stay high while awake)
 
 #define BAT_FULL_PIN                        A15
 #define BAT_FULL_STATE                      1
