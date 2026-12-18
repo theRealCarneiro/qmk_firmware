@@ -723,9 +723,21 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
             return true;
         } break;
         case HS_BATQ: {
-            extern bool rk_bat_req_flag;
             // Battery level is polled in USB mode too, so allow it there.
-            rk_bat_req_flag = record->event.pressed;
+            // The bar is drawn by the RGB matrix task, which does not run
+            // while RGB is off, and LED power is cut at brightness 0, so
+            // turn both on (without saving) while the key is held.
+            static bool batq_rgb_was_enabled;
+            if (record->event.pressed && !rk_bat_req_flag) {
+                batq_rgb_was_enabled = rgb_matrix_is_enabled();
+                if (!batq_rgb_was_enabled) rgb_matrix_enable_noeeprom();
+                gpio_write_pin_high(LED_POWER_EN_PIN);
+                rk_bat_req_flag = true;
+            } else if (!record->event.pressed && rk_bat_req_flag) {
+                rk_bat_req_flag = false;
+                if (!batq_rgb_was_enabled) rgb_matrix_disable_noeeprom();
+                if (rgb_matrix_get_val() == 0) gpio_write_pin_low(LED_POWER_EN_PIN);
+            }
             return false;
         } break;
         case HS_DIR: {
