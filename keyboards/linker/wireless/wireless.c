@@ -291,6 +291,13 @@ void wireless_post_task(void) {}
 
 void wireless_task(void) {
 
+    // QMK's protocol_post_init() installs the USB host driver after
+    // keyboard_post_init_kb() has picked wireless at boot, so key reports went
+    // to the stopped USB driver until the mode was switched by hand.
+    if (get_transport() == TRANSPORT_WLS && host_get_driver() != &wireless_driver) {
+        wls_transport_enable(true);
+    }
+
     wireless_pre_task();
     lpwr_task();
     md_main_task();
