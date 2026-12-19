@@ -62,7 +62,9 @@
 #define UART_RX_PAL_MODE                    7 // also used directly by common/wireless/lpwr_wb32.c
 
 /* Encoder */
-#define ENCODER_MAP_KEY_DELAY               1
+// ENCODER_MAP_KEY_DELAY is left to its default (TAP_CODE_DELAY), as on the
+// wired 5075: Akko's 1 ms sent each volume step as a near-instant tap.
+#define ENCODER_DEFAULT_POS                 0x3 // the knob rests with both pins high (same as the wired 5075)
 
 /* SPI */
 #define SPI_DRIVER                          SPIDQ
