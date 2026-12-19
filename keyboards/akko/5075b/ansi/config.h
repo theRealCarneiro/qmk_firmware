@@ -62,7 +62,7 @@
 #define UART_DRIVER                         SD3
 #define UART_TX_PIN                         C10
 #define UART_RX_PIN                         C11
-#define UART_RX_PAL_MODE                    7 // also used directly by linker/wireless/lpwr_wb32.c
+#define UART_RX_PAL_MODE                    7 // also used directly by common/wireless/lpwr_wb32.c
 
 /* Encoder */
 #define ENCODER_MAP_KEY_DELAY               1

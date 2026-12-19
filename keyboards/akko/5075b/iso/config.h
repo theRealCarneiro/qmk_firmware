@@ -59,7 +59,7 @@
 #define UART_DRIVER                         SD3
 #define UART_TX_PIN                         C10
 #define UART_RX_PIN                         C11
-#define UART_RX_PAL_MODE                    7 // also used directly by linker/wireless/lpwr_wb32.c
+#define UART_RX_PAL_MODE                    7 // also used directly by common/wireless/lpwr_wb32.c
 
 /* Encoder */
 #define ENCODER_MAP_KEY_DELAY               1
@@ -88,6 +88,7 @@
 
 /* rgb_record */
 #define ENABLE_RGB_MATRIX_RGBR_PLAY
+#define RGBREC_SWITCH_TO_PLAY_MODE // showing/recording a channel switches to the RGBR_PLAY effect
 #define RGBREC_CHANNEL_NUM         4
 #define EECONFIG_CONFINFO_USE_SIZE (4 + 16)
 #define EECONFIG_RGBREC_USE_SIZE   (RGBREC_CHANNEL_NUM * MATRIX_ROWS * MATRIX_COLS * 2)

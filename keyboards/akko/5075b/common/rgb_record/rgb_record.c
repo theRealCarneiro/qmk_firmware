@@ -92,9 +92,11 @@ bool rgbrec_show(uint8_t channel) {
     rgbrec_info.channel = channel;
     rgbrec_read_current_channel(rgbrec_info.channel);
 
+#ifdef RGBREC_SWITCH_TO_PLAY_MODE
     if (rgb_matrix_get_mode() != RGB_MATRIX_CUSTOM_RGBR_PLAY) {
         rgb_matrix_mode(RGB_MATRIX_CUSTOM_RGBR_PLAY);
     }
+#endif
 
     return true;
 }
@@ -110,9 +112,11 @@ bool rgbrec_start(uint8_t channel) {
         rgbrec_info.state   = RGBREC_STATE_ON;
         rgbrec_info.channel = channel;
         rgbrec_read_current_channel(rgbrec_info.channel);
+#ifdef RGBREC_SWITCH_TO_PLAY_MODE
         if (rgb_matrix_get_mode() != RGB_MATRIX_CUSTOM_RGBR_PLAY) {
             rgb_matrix_mode(RGB_MATRIX_CUSTOM_RGBR_PLAY);
         }
+#endif
 
         return true;
     }
