@@ -103,12 +103,6 @@ void eeconfig_confinfo_default(void) {
 #endif
 }
 
-// Rear switch: Win or Mac position pulls exactly one of the two pins low;
-// any other combination is the USB position (same rule as housekeeping).
-static bool hs_mode_switch_is_usb(void) {
-    return gpio_read_pin(SYSTEM_WIN_PIN) == gpio_read_pin(SYSTEM_MAC_PIN);
-}
-
 void eeconfig_confinfo_init(void) {
 
     confinfo.raw = eeconfig_confinfo_read();
@@ -160,23 +154,17 @@ void keyboard_post_init_kb(void) {
     gpio_set_pin_input_high(BAT_FULL_PIN);
 #endif
 
-    gpio_set_pin_input_high(SYSTEM_WIN_PIN);
-    gpio_set_pin_input_high(SYSTEM_MAC_PIN);
+    gpio_set_pin_input_high(HS_BT_DEF_PIN);
+    gpio_set_pin_input_high(HS_2G4_DEF_PIN);
     waitInputPinDelay();
 
 #ifdef WIRELESS_ENABLE
     wireless_init();
-#    if (!(defined(HS_BT_DEF_PIN) && defined(HS_2G4_DEF_PIN)))
-    // With the rear switch on USB, start in USB right away. Restoring a saved
-    // wireless mode here stops USB while the host is enumerating the board
-    // (the protocol layer already connected it), and the host then waits ~5 s
-    // for a timeout before retrying. housekeeping_task_kb() would switch back
-    // to USB a moment later anyway.
-    if (hs_mode_switch_is_usb()) {
-        confinfo.devs = DEVS_USB;
-    }
+    // Start in the mode the rear switch selects. Restoring a saved wireless
+    // mode while the switch is on USB stopped USB in the middle of
+    // enumeration, and the host waited ~5 s for a timeout before retrying.
+    confinfo.devs = hs_switch_boot_devs(confinfo.devs, confinfo.last_btdevs);
     wireless_devs_change(!confinfo.devs, confinfo.devs, false);
-#    endif
     post_init_timer = timer_read32();
 #endif
 
@@ -253,33 +241,17 @@ uint32_t wls_process_long_press(uint32_t trigger_time, void *cb_arg) {
 
     switch (keycode) {
         case KC_BT1: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_bt) || (mode == hs_wireless) || (mode == hs_none)) {
-                wireless_devs_change(wireless_get_current_devs(), DEVS_BT1, true);
-            }
+            wireless_devs_change(wireless_get_current_devs(), DEVS_BT1, true);
 
         } break;
         case KC_BT2: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_bt) || (mode == hs_wireless) || (mode == hs_none)) {
-                wireless_devs_change(wireless_get_current_devs(), DEVS_BT2, true);
-            }
+            wireless_devs_change(wireless_get_current_devs(), DEVS_BT2, true);
         } break;
         case KC_BT3: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_bt) || (mode == hs_wireless) || (mode == hs_none)) {
-                wireless_devs_change(wireless_get_current_devs(), DEVS_BT3, true);
-            }
+            wireless_devs_change(wireless_get_current_devs(), DEVS_BT3, true);
         } break;
         case KC_2G4: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_2g4) || (mode == hs_wireless) || (mode == hs_none)) {
-                wireless_devs_change(wireless_get_current_devs(), DEVS_2G4, true);
-            }
+            wireless_devs_change(wireless_get_current_devs(), DEVS_2G4, true);
         } break;
         case EE_CLR: {
 
@@ -317,46 +289,26 @@ bool process_record_wls(uint16_t keycode, keyrecord_t *record) {
 
     switch (keycode) {
         case KC_BT1: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_bt) || (mode == hs_wireless) || (mode == hs_none)) {
-                WLS_KEYCODE_EXEC(DEVS_BT1);
-                hs_rgb_blink_set_timer(timer_read32());
-            }
+            WLS_KEYCODE_EXEC(DEVS_BT1);
+            hs_rgb_blink_set_timer(timer_read32());
 
         } break;
         case KC_BT2: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_bt) || (mode == hs_wireless) || (mode == hs_none)) {
-                WLS_KEYCODE_EXEC(DEVS_BT2);
-                hs_rgb_blink_set_timer(timer_read32());
-            }
+            WLS_KEYCODE_EXEC(DEVS_BT2);
+            hs_rgb_blink_set_timer(timer_read32());
         } break;
         case KC_BT3: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_bt) || (mode == hs_wireless) || (mode == hs_none)) {
-                WLS_KEYCODE_EXEC(DEVS_BT3);
-                hs_rgb_blink_set_timer(timer_read32());
-            }
+            WLS_KEYCODE_EXEC(DEVS_BT3);
+            hs_rgb_blink_set_timer(timer_read32());
         } break;
         case KC_2G4: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_2g4) || (mode == hs_wireless) || (mode == hs_none)) {
-                WLS_KEYCODE_EXEC(DEVS_2G4);
-                hs_rgb_blink_set_timer(timer_read32());
-            }
+            WLS_KEYCODE_EXEC(DEVS_2G4);
+            hs_rgb_blink_set_timer(timer_read32());
         } break;
 
         case KC_USB: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_2g4) || (mode == hs_wireless) || (mode == hs_none)) {
-                WLS_KEYCODE_EXEC(DEVS_USB);
-                hs_rgb_blink_set_timer(timer_read32());
-            }
+            WLS_KEYCODE_EXEC(DEVS_USB);
+            hs_rgb_blink_set_timer(timer_read32());
         } break;
         default:
             return true;
@@ -917,7 +869,6 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
     return true;
 }
 
-bool system_usb = true;
 void housekeeping_task_kb(void) { // loop
 
     wireless_task();
@@ -984,30 +935,6 @@ void housekeeping_task_kb(void) { // loop
         rgb_matrix_hs_indicator_set(0xFF, (RGB){rgb_test_open.r, rgb_test_open.g, rgb_test_open.b}, 250, 1);
         eeconfig_confinfo_update(confinfo.raw);
         hs_ct_time = 0;
-    }
-
-    if ((gpio_read_pin(SYSTEM_WIN_PIN) != 0) && (gpio_read_pin(SYSTEM_MAC_PIN) == 0)) { // mac system
-        system_usb = true;
-        if (!keymap_is_mac_system()) {
-            set_single_persistent_default_layer(_MBL);
-            layer_move(0);
-        }
-    } else if ((gpio_read_pin(SYSTEM_WIN_PIN) == 0) && (gpio_read_pin(SYSTEM_MAC_PIN) != 0)){ // win system
-        system_usb = true;
-        if (keymap_is_mac_system()) {
-            set_single_persistent_default_layer(_BL);
-            layer_move(0);
-        }
-    }
-    else{
-        if (system_usb){
-            if (keymap_is_mac_system()) {
-                set_single_persistent_default_layer(_BL);
-                layer_move(0);
-            }
-            wireless_devs_change(wireless_get_current_devs(), DEVS_USB, false);
-        }
-        system_usb = false;
     }
 
     housekeeping_task_user();

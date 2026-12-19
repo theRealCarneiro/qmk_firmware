@@ -51,8 +51,9 @@
 #define HS_RGB_BLINK_INDEX_WIN              53
 #define HS_RGB_BLINK_INDEX_MAC              54
 
-#define SYSTEM_WIN_PIN                      C15
-#define SYSTEM_MAC_PIN                      C14
+// Rear mode switch (Akko's code called these the Win/Mac pins).
+#define HS_2G4_DEF_PIN                      C15 // low: 2.4G side
+#define HS_BT_DEF_PIN                       C14 // low: BT side; both high: USB (middle)
 
 /* UART */
 #define UART_DRIVER                         SD3
