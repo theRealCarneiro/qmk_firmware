@@ -195,8 +195,8 @@ void lpwr_stop_hook_pre(void) {
     gpio_write_pin_low(A9);
     gpio_write_pin_low(HS_LED_BOOSTING_PIN);
 
-    // gpio_write_pin_high(HS_CAPS_PIN);
-    // gpio_write_pin_high(HS_WIN_LOCK_PIN);
+    gpio_write_pin_high(HS_CAPS_PIN);
+    gpio_write_pin_high(HS_WIN_LOCK_PIN);
 
     if (lower_sleep) {
         md_send_devctrl(MD_SND_CMD_DEVCTRL_USB);
