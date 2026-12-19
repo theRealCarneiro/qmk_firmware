@@ -103,6 +103,12 @@ void eeconfig_confinfo_default(void) {
 #endif
 }
 
+// Rear switch: Win or Mac position pulls exactly one of the two pins low;
+// any other combination is the USB position (same rule as housekeeping).
+static bool hs_mode_switch_is_usb(void) {
+    return gpio_read_pin(SYSTEM_WIN_PIN) == gpio_read_pin(SYSTEM_MAC_PIN);
+}
+
 void eeconfig_confinfo_init(void) {
 
     confinfo.raw = eeconfig_confinfo_read();
@@ -156,10 +162,19 @@ void keyboard_post_init_kb(void) {
 
     gpio_set_pin_input_high(SYSTEM_WIN_PIN);
     gpio_set_pin_input_high(SYSTEM_MAC_PIN);
+    waitInputPinDelay();
 
 #ifdef WIRELESS_ENABLE
     wireless_init();
 #    if (!(defined(HS_BT_DEF_PIN) && defined(HS_2G4_DEF_PIN)))
+    // With the rear switch on USB, start in USB right away. Restoring a saved
+    // wireless mode here stops USB while the host is enumerating the board
+    // (the protocol layer already connected it), and the host then waits ~5 s
+    // for a timeout before retrying. housekeeping_task_kb() would switch back
+    // to USB a moment later anyway.
+    if (hs_mode_switch_is_usb()) {
+        confinfo.devs = DEVS_USB;
+    }
     wireless_devs_change(!confinfo.devs, confinfo.devs, false);
 #    endif
     post_init_timer = timer_read32();
