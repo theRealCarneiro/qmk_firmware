@@ -11,9 +11,6 @@
 #define BAT_FULL_PIN                        A15
 #define BAT_FULL_STATE                      1
 
-#define HS_RGB_INDICATOR_COUNT              99
-#define HS_RGB_BAT_COUNT                    1
-
 #define MD_BT1_NAME                         "Akko 5075-1"
 #define MD_BT2_NAME                         "Akko 5075-2"
 #define MD_BT3_NAME                         "Akko 5075-3"
@@ -45,11 +42,11 @@
 
 /* Status Indicator Lamp */
 #define HS_MATRIX_BLINK_INDEX_BAT           0
+#define HS_BAT_LED_LEVEL                    0x50 // brightness of the battery LED (0-255)
+#define HS_BAT_LED_RED_BELOW                5    // percent
+#define HS_BAT_LED_YELLOW_BELOW             20   // percent
 #define HS_CAPS_PIN                         C5
 #define HS_WIN_LOCK_PIN                     B0
-
-#define HS_RGB_BLINK_INDEX_WIN              53
-#define HS_RGB_BLINK_INDEX_MAC              54
 
 // Rear mode switch (Akko's code called these the Win/Mac pins).
 #define HS_2G4_DEF_PIN                      C15 // low: 2.4G side
@@ -83,18 +80,8 @@
 /* WS2812 */
 #define WS2812_SPI_DRIVER  SPIDM2
 #define WS2812_SPI_DIVISOR 32
-/* RGB Light */
+/* RGB Light: the side strip (last RGBLIGHT_LED_COUNT LEDs of the matrix chain) */
 #define RGBLIGHT_LED_COUNT 22
-#define RGBLIGHT_DISABLE_KEYCODES
 
-
-/* rgb_record */
-#define ENABLE_RGB_MATRIX_RGBR_PLAY
-#define RGBREC_SWITCH_TO_PLAY_MODE // showing/recording a channel switches to the RGBR_PLAY effect
-#define RGBREC_CHANNEL_NUM         4
-#define EECONFIG_CONFINFO_USE_SIZE (4 + 16)
-#define EECONFIG_RGBREC_USE_SIZE   (RGBREC_CHANNEL_NUM * MATRIX_ROWS * MATRIX_COLS * 2)
-#define EECONFIG_USER_DATA_SIZE    (EECONFIG_RGBREC_USE_SIZE + EECONFIG_CONFINFO_USE_SIZE)
-/* offsets inside the user datablock */
-#define RGBREC_EECONFIG_OFFSET     0
-#define CONFINFO_EECONFIG_OFFSET   (EECONFIG_RGBREC_USE_SIZE)
+// No board EEPROM datablock: the board state fits in the 32-bit kb word, and
+// the 32-bit user word stays free for the userspace (as on the wired 5075).

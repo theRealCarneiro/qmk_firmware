@@ -1,0 +1,174 @@
+{
+    "manufacturer": "AKKO",
+    "keyboard_name": "Akko Keyboard",
+    "maintainer": "yangzheng20003",
+    "bootloader": "wb32-dfu",
+    "bootmagic": {
+        "matrix": [
+            0,
+            0
+        ]
+    },
+    "diode_direction": "ROW2COL",
+    "eeprom": {
+        "driver": "wear_leveling",
+        "wear_leveling": {
+            "backing_size": 4096,
+            "driver": "spi_flash"
+        }
+    },
+    "encoder": {
+        "rotary": [
+            {
+                "pin_a": "B7",
+                "pin_b": "B6"
+            }
+        ]
+    },
+    "features": {
+        "bootmagic": true,
+        "command": false,
+        "console": false,
+        "deferred_exec": true,
+        "encoder": true,
+        "extrakey": true,
+        "mousekey": true,
+        "nkro": true,
+        "rgb_matrix": true,
+        "rgblight": true
+    },
+    "keycodes": [
+        {
+            "key": "KC_BT1"
+        },
+        {
+            "key": "KC_BT2"
+        },
+        {
+            "key": "KC_BT3"
+        },
+        {
+            "key": "KC_2G4"
+        },
+        {
+            "key": "KC_USB"
+        },
+        {
+            "key": "HS_BATQ"
+        }
+    ],
+    "matrix_pins": {
+        "cols": [
+            "C0",
+            "C1",
+            "C2",
+            "C3",
+            "A6",
+            "B10",
+            "B11",
+            "B12",
+            "B13",
+            "B14",
+            "A10",
+            "C6",
+            "C7",
+            "C8",
+            "C9"
+        ],
+        "rows": [
+            "A0",
+            "A1",
+            "A2",
+            "A3",
+            "A4",
+            "C13"
+        ]
+    },
+    "processor": "WB32FQ95",
+    "rgblight": {
+        "animations": {
+            "alternatin": true,
+            "breathing": true,
+            "christmas": true,
+            "knight": true,
+            "rainbow_mood": true,
+            "rainbow_swirl": true,
+            "rgb_test": true,
+            "snake": true,
+            "static_gradient": true,
+            "twinkle": true
+        },
+        "default": {
+            "animation": "rainbow_swirl",
+            "val": 100
+        }
+    },
+    "url": "https://github.com/akkogear/qmk_firmware",
+    "ws2812": {
+        "driver": "spi",
+        "pin": "B15"
+    },
+    "rgb_matrix": {
+        "animations": {
+            "alphas_mods": true,
+            "band_pinwheel_sat": true,
+            "band_pinwheel_val": true,
+            "band_sat": true,
+            "band_spiral_sat": true,
+            "band_spiral_val": true,
+            "band_val": true,
+            "breathing": true,
+            "cycle_all": true,
+            "cycle_left_right": true,
+            "cycle_out_in": true,
+            "cycle_out_in_dual": true,
+            "cycle_pinwheel": true,
+            "cycle_spiral": true,
+            "cycle_up_down": true,
+            "digital_rain": true,
+            "dual_beacon": true,
+            "gradient_left_right": true,
+            "gradient_up_down": true,
+            "hue_breathing": true,
+            "hue_pendulum": true,
+            "hue_wave": true,
+            "jellybean_raindrops": true,
+            "multisplash": true,
+            "pixel_flow": true,
+            "pixel_fractal": true,
+            "pixel_rain": true,
+            "rainbow_beacon": true,
+            "rainbow_moving_chevron": true,
+            "rainbow_pinwheels": true,
+            "raindrops": true,
+            "solid_multisplash": true,
+            "solid_reactive": true,
+            "solid_reactive_cross": true,
+            "solid_reactive_multicross": true,
+            "solid_reactive_multinexus": true,
+            "solid_reactive_multiwide": true,
+            "solid_reactive_nexus": true,
+            "solid_reactive_simple": true,
+            "solid_reactive_wide": true,
+            "solid_splash": true,
+            "splash": true,
+            "typing_heatmap": true
+        },
+        "driver": "ws2812",
+        "max_brightness": 104,
+        "sleep": true,
+        "speed_steps": 51,
+        "val_steps": 26
+    },
+    "usb": {
+        "device_version": "0.3.0",
+        "force_nkro": true,
+        "vid": "0x342D",
+        "suspend_wakeup_delay": 1000
+    },
+    "debounce": 1,
+    "tap_keycode_delay": 10,
+    "dynamic_keymap": {
+        "layer_count": 5
+    }
+}
