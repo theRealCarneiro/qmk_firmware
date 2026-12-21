@@ -134,8 +134,11 @@ void suspend_wakeup_init_kb(void) {
     hs_rgb_blink_set_timer(timer_read32());
 }
 
+// No idle sleep in USB mode or while the cable powers the board (any mode):
+// sleep only saves battery. This hook is checked before every sleep request,
+// including the manual ones from common/wls/wls.c.
 bool lpwr_is_allow_timeout_hook(void) {
-    return wireless_get_current_devs() != DEVS_USB;
+    return wireless_get_current_devs() != DEVS_USB && !hs_cable_present();
 }
 
 void wireless_post_task(void) {
