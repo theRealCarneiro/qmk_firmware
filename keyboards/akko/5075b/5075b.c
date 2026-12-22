@@ -438,9 +438,34 @@ static void rgb_matrix_wls_indicator(void) {
 //   charging      -> green
 //   charge done   -> off
 //   on battery    -> red below 5 %, yellow below 20 %, otherwise off
+// While HS_BATQ is held it shows the current mode instead, in the colours
+// the device keys blink with (config.h HS_LBACK_COLOR_*).
+static void mode_indicator(uint8_t led_min, uint8_t led_max) {
+    RGB rgb;
+
+    switch (wireless_get_current_devs()) {
+        case DEVS_BT1: rgb = (RGB){HS_LBACK_COLOR_BT1}; break;
+        case DEVS_BT2: rgb = (RGB){HS_LBACK_COLOR_BT2}; break;
+        case DEVS_BT3: rgb = (RGB){HS_LBACK_COLOR_BT3}; break;
+        case DEVS_2G4: rgb = (RGB){HS_LBACK_COLOR_2G4}; break;
+        default:       rgb = (RGB){HS_LBACK_COLOR_USB}; break;
+    }
+    // Same brightness as the battery colours.
+    rgb.r = (uint16_t)rgb.r * HS_BAT_LED_LEVEL / 0xFF;
+    rgb.g = (uint16_t)rgb.g * HS_BAT_LED_LEVEL / 0xFF;
+    rgb.b = (uint16_t)rgb.b * HS_BAT_LED_LEVEL / 0xFF;
+
+    RGB_MATRIX_INDICATOR_SET_COLOR(HS_MATRIX_BLINK_INDEX_BAT, rgb.r, rgb.g, rgb.b);
+}
+
 static void bat_indicators(uint8_t led_min, uint8_t led_max) {
     uint8_t bat = *md_getp_bat();
     uint8_t r = 0x00, g = 0x00;
+
+    if (bat_query_held) {
+        mode_indicator(led_min, led_max);
+        return;
+    }
 
     if (charging_state) {
         if (!bat_full_flag) g = HS_BAT_LED_LEVEL;
@@ -458,24 +483,30 @@ static void bat_indicators(uint8_t led_min, uint8_t led_max) {
 // green from 30 % up, red below; all other key LEDs off.
 #        define BAT_BAR_VAL 150
 
-static void bat_query_bar(void) {
+// Only touches LEDs in [led_min, led_max): QMK draws the frame in chunks, and
+// writing outside the chunk repainted the middle LED black after it had
+// been drawn. The middle LED (battery/mode) is left to bat_indicators().
+static void bat_query_bar(uint8_t led_min, uint8_t led_max) {
     static const uint8_t bar[10] = RGB_MATRIX_BAT_INDEX_MAP;
     uint8_t              bat     = *md_getp_bat();
 
 #        ifdef RGBLIGHT_ENABLE
-    for (uint8_t i = 0; i < (RGB_MATRIX_LED_COUNT - RGBLIGHT_LED_COUNT); i++) {
-        rgb_matrix_set_color(i, 0, 0, 0);
-    }
+    uint8_t keys_end = RGB_MATRIX_LED_COUNT - RGBLIGHT_LED_COUNT;
 #        else
-    rgb_matrix_set_color_all(0, 0, 0);
+    uint8_t keys_end = RGB_MATRIX_LED_COUNT;
 #        endif
+    for (uint8_t i = 0; i < keys_end; i++) {
+        if (i != HS_MATRIX_BLINK_INDEX_BAT) {
+            RGB_MATRIX_INDICATOR_SET_COLOR(i, 0, 0, 0);
+        }
+    }
 
     for (uint8_t i = 0; i < 10; i++) {
         if (i < (bat / 10) || i < 1) {
             if (bat >= 30) {
-                rgb_matrix_set_color(bar[i], 0x00, BAT_BAR_VAL, 0x00);
+                RGB_MATRIX_INDICATOR_SET_COLOR(bar[i], 0x00, BAT_BAR_VAL, 0x00);
             } else {
-                rgb_matrix_set_color(bar[i], BAT_BAR_VAL, 0x00, 0x00);
+                RGB_MATRIX_INDICATOR_SET_COLOR(bar[i], BAT_BAR_VAL, 0x00, 0x00);
             }
         }
     }
@@ -485,7 +516,7 @@ static void bat_query_bar(void) {
 bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
 #    ifdef WIRELESS_ENABLE
     if (bat_query_held) {
-        bat_query_bar();
+        bat_query_bar(led_min, led_max);
     } else
 #    endif
         if (rgb_matrix_indicators_advanced_user(led_min, led_max)) {
