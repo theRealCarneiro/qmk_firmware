@@ -34,6 +34,7 @@ static uint32_t post_init_timer = 0x00;
 static bool     charging_state  = false;
 static bool     bat_full_flag   = false;
 static bool     bat_query_held  = false; // HS_BATQ held: show the battery bar
+static uint32_t bat_query_start = 0;     // when HS_BATQ was pressed (bar animation)
 bool            lower_sleep     = false; // empty battery: deep sleep until the cable is plugged
 
 static void confinfo_update(void) {
@@ -269,7 +270,8 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
                 batq_rgb_was_enabled = rgb_matrix_is_enabled();
                 if (!batq_rgb_was_enabled) rgb_matrix_enable_noeeprom();
                 gpio_write_pin_high(LED_POWER_EN_PIN);
-                bat_query_held = true;
+                bat_query_start = timer_read32();
+                bat_query_held  = true;
             } else if (!record->event.pressed && bat_query_held) {
                 bat_query_held = false;
                 if (!batq_rgb_was_enabled) rgb_matrix_disable_noeeprom();
@@ -382,8 +384,20 @@ static void rgb_matrix_wls_indicator_set(uint8_t index, RGB rgb, uint32_t interv
     wls_rgb_indicator_rgb      = rgb;
 }
 
+// Middle LED blinks in the mode's colour after a mode change (rear switch,
+// Fn keys, boot) for at least HS_MODE_FLASH_MS and until the link is up,
+// then shows the battery again. It also blinks whenever the link is lost.
+#        ifndef HS_MODE_FLASH_MS
+#            define HS_MODE_FLASH_MS 1000
+#        endif
+static uint32_t mode_flash_start = 0;
+
 void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset) {
     wls_rgb_indicator_reset = reset;
+
+    if (old_devs != new_devs) {
+        mode_flash_start = timer_read32() | 1; // never 0 (= not flashing)
+    }
 
     if (confinfo.devs != wireless_get_current_devs()) {
         confinfo.devs = wireless_get_current_devs();
@@ -457,25 +471,37 @@ static void rgb_matrix_wls_indicator(void) {
 // frame, after everything else, so RGB effects never paint it:
 //   charging      -> green
 //   charge done   -> off
-//   on battery    -> red below 5 %, yellow below 20 %, otherwise off
+//   on battery    -> blinking red below HS_BAT_LED_BLINK_BELOW (off by
+//                    default), red below HS_BAT_LED_RED_BELOW (5 %), yellow
+//                    below HS_BAT_LED_YELLOW_BELOW (20 %), otherwise off
 // While HS_BATQ is held it shows the current mode instead, in the colours
 // the device keys blink with (config.h HS_LBACK_COLOR_*).
-static void mode_indicator(uint8_t led_min, uint8_t led_max) {
-    RGB rgb;
+static void mode_indicator(uint8_t led_min, uint8_t led_max, bool on) {
+    RGB rgb = {0, 0, 0};
 
-    switch (wireless_get_current_devs()) {
-        case DEVS_BT1: rgb = (RGB){HS_LBACK_COLOR_BT1}; break;
-        case DEVS_BT2: rgb = (RGB){HS_LBACK_COLOR_BT2}; break;
-        case DEVS_BT3: rgb = (RGB){HS_LBACK_COLOR_BT3}; break;
-        case DEVS_2G4: rgb = (RGB){HS_LBACK_COLOR_2G4}; break;
-        default:       rgb = (RGB){HS_LBACK_COLOR_USB}; break;
+    if (on) {
+        switch (wireless_get_current_devs()) {
+            case DEVS_BT1: rgb = (RGB){HS_LBACK_COLOR_BT1}; break;
+            case DEVS_BT2: rgb = (RGB){HS_LBACK_COLOR_BT2}; break;
+            case DEVS_BT3: rgb = (RGB){HS_LBACK_COLOR_BT3}; break;
+            case DEVS_2G4: rgb = (RGB){HS_LBACK_COLOR_2G4}; break;
+            default:       rgb = (RGB){HS_LBACK_COLOR_USB}; break;
+        }
+        rgb.r = (uint16_t)rgb.r * HS_MODE_LED_LEVEL / 0xFF;
+        rgb.g = (uint16_t)rgb.g * HS_MODE_LED_LEVEL / 0xFF;
+        rgb.b = (uint16_t)rgb.b * HS_MODE_LED_LEVEL / 0xFF;
     }
-    // Same brightness as the battery colours.
-    rgb.r = (uint16_t)rgb.r * HS_BAT_LED_LEVEL / 0xFF;
-    rgb.g = (uint16_t)rgb.g * HS_BAT_LED_LEVEL / 0xFF;
-    rgb.b = (uint16_t)rgb.b * HS_BAT_LED_LEVEL / 0xFF;
 
     RGB_MATRIX_INDICATOR_SET_COLOR(HS_MATRIX_BLINK_INDEX_BAT, rgb.r, rgb.g, rgb.b);
+}
+
+// The current mode has a working link: USB configured by the host (or the
+// host asleep), or the 2.4G/BT module connected.
+static bool hs_link_up(void) {
+    if (wireless_get_current_devs() == DEVS_USB) {
+        return USB_DRIVER.state == USB_ACTIVE || USB_DRIVER.state == USB_SUSPENDED;
+    }
+    return *md_getp_state() == MD_STATE_CONNECTED;
 }
 
 static void bat_indicators(uint8_t led_min, uint8_t led_max) {
@@ -483,12 +509,26 @@ static void bat_indicators(uint8_t led_min, uint8_t led_max) {
     uint8_t r = 0x00, g = 0x00;
 
     if (bat_query_held) {
-        mode_indicator(led_min, led_max);
+        mode_indicator(led_min, led_max, true);
+        return;
+    }
+
+    // After a mode change, and for as long as the current mode has no link,
+    // blink in the mode's colour (250 ms on/off): at least HS_MODE_FLASH_MS,
+    // so the change shows even when the link comes up at once.
+    if (mode_flash_start && timer_elapsed32(mode_flash_start) >= HS_MODE_FLASH_MS) {
+        mode_flash_start = 0;
+    }
+    if (mode_flash_start || !hs_link_up()) {
+        uint32_t t = mode_flash_start ? timer_elapsed32(mode_flash_start) : timer_read32();
+        mode_indicator(led_min, led_max, ((t / 250) & 1) == 0);
         return;
     }
 
     if (charging_state) {
         if (!bat_full_flag) g = HS_BAT_LED_LEVEL;
+    } else if (bat < HS_BAT_LED_BLINK_BELOW) {
+        if ((timer_read32() / 500) & 1) r = HS_BAT_LED_LEVEL; // red, blinking
     } else if (bat < HS_BAT_LED_RED_BELOW) {
         r = HS_BAT_LED_LEVEL;
     } else if (bat < HS_BAT_LED_YELLOW_BELOW) {
@@ -499,9 +539,17 @@ static void bat_indicators(uint8_t led_min, uint8_t led_max) {
     RGB_MATRIX_INDICATOR_SET_COLOR(HS_MATRIX_BLINK_INDEX_BAT, r, g, 0x00);
 }
 
-// HS_BATQ: battery level as a bar on the number row (one key per 10 %),
-// green from 30 % up, red below; all other key LEDs off.
+// HS_BATQ: battery level as a bar on the number row (one key per 10 %), in
+// the same colours as the middle LED (HS_BAT_LED_* thresholds): green, then
+// yellow, red, and blinking red; all other key LEDs off. With the cable
+// plugged in the bar fills up in a loop instead of standing still.
 #        define BAT_BAR_VAL 150
+#        ifndef BAT_BAR_STEP_MS
+#            define BAT_BAR_STEP_MS 100 // cable plugged: time per key while filling
+#        endif
+#        ifndef BAT_BAR_HOLD_MS
+#            define BAT_BAR_HOLD_MS 1000 // cable plugged: full bar shown before restarting
+#        endif
 
 // Only touches LEDs in [led_min, led_max): QMK draws the frame in chunks, and
 // writing outside the chunk repainted the middle LED black after it had
@@ -521,14 +569,35 @@ static void bat_query_bar(uint8_t led_min, uint8_t led_max) {
         }
     }
 
-    for (uint8_t i = 0; i < 10; i++) {
-        if (i < (bat / 10) || i < 1) {
-            if (bat >= 30) {
-                RGB_MATRIX_INDICATOR_SET_COLOR(bar[i], 0x00, BAT_BAR_VAL, 0x00);
-            } else {
-                RGB_MATRIX_INDICATOR_SET_COLOR(bar[i], BAT_BAR_VAL, 0x00, 0x00);
-            }
+    uint8_t r = 0x00, g = BAT_BAR_VAL; // green
+    if (bat < HS_BAT_LED_BLINK_BELOW) {
+        g = 0x00;
+        r = ((timer_read32() / 500) & 1) ? BAT_BAR_VAL : 0x00; // red, blinking
+    } else if (bat < HS_BAT_LED_RED_BELOW) {
+        g = 0x00;
+        r = BAT_BAR_VAL;
+    } else if (bat < HS_BAT_LED_YELLOW_BELOW) {
+        r = BAT_BAR_VAL;
+    }
+
+    uint8_t level = bat / 10; // keys for the current charge, at least one
+    if (level < 1) level = 1;
+    if (level > 10) level = 10;
+
+    // With the cable plugged in, the bar fills key by key up to the level,
+    // stays full for BAT_BAR_HOLD_MS so the level can be read, and starts
+    // again. Without the cable it is static.
+    uint8_t shown = level;
+    if (charging_state) {
+        uint32_t period = (uint32_t)level * BAT_BAR_STEP_MS + BAT_BAR_HOLD_MS;
+        uint32_t t      = timer_elapsed32(bat_query_start) % period;
+        if (t < (uint32_t)level * BAT_BAR_STEP_MS) {
+            shown = t / BAT_BAR_STEP_MS + 1;
         }
+    }
+
+    for (uint8_t i = 0; i < shown; i++) {
+        RGB_MATRIX_INDICATOR_SET_COLOR(bar[i], r, g, 0x00);
     }
 }
 #    endif // WIRELESS_ENABLE

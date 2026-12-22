@@ -23,17 +23,40 @@
 #define HS_RGB_BLINK_INDEX_2G4              38
 #define HS_RGB_BLINK_INDEX_USB              37
 
-#define HS_LBACK_COLOR_BT1                  RGB_RED
-#define HS_LBACK_COLOR_BT2                  RGB_BLUE
-#define HS_LBACK_COLOR_BT3                  RGB_YELLOW
-#define HS_LBACK_COLOR_2G4                  RGB_GREEN
-#define HS_LBACK_COLOR_USB                  RGB_WHITE
+// Mode colours (r, g, b): LBACK = middle LED (mode change, no link, HS_BATQ)
+// and the device key while reconnecting; PAIR = the device key while
+// pairing. A keymap can replace them with #undef + #define in its config.h.
+#ifndef HS_LBACK_COLOR_BT1
+#    define HS_LBACK_COLOR_BT1              RGB_RED
+#endif
+#ifndef HS_LBACK_COLOR_BT2
+#    define HS_LBACK_COLOR_BT2              RGB_BLUE
+#endif
+#ifndef HS_LBACK_COLOR_BT3
+#    define HS_LBACK_COLOR_BT3              RGB_YELLOW
+#endif
+#ifndef HS_LBACK_COLOR_2G4
+#    define HS_LBACK_COLOR_2G4              RGB_WHITE
+#endif
+#ifndef HS_LBACK_COLOR_USB
+#    define HS_LBACK_COLOR_USB              RGB_GREEN
+#endif
 
-#define HS_PAIR_COLOR_BT1                   RGB_RED
-#define HS_PAIR_COLOR_BT2                   RGB_BLUE
-#define HS_PAIR_COLOR_BT3                   RGB_YELLOW
-#define HS_PAIR_COLOR_2G4                   RGB_GREEN
-#define HS_PAIR_COLOR_USB                   RGB_WHITE
+#ifndef HS_PAIR_COLOR_BT1
+#    define HS_PAIR_COLOR_BT1               RGB_RED
+#endif
+#ifndef HS_PAIR_COLOR_BT2
+#    define HS_PAIR_COLOR_BT2               RGB_BLUE
+#endif
+#ifndef HS_PAIR_COLOR_BT3
+#    define HS_PAIR_COLOR_BT3               RGB_YELLOW
+#endif
+#ifndef HS_PAIR_COLOR_2G4
+#    define HS_PAIR_COLOR_2G4               RGB_WHITE
+#endif
+#ifndef HS_PAIR_COLOR_USB
+#    define HS_PAIR_COLOR_USB               RGB_GREEN
+#endif
 
 /* Battery */
 #define BATTERY_CAPACITY_LOW                15
@@ -43,8 +66,18 @@
 /* Status Indicator Lamp */
 #define HS_MATRIX_BLINK_INDEX_BAT           0
 #define HS_BAT_LED_LEVEL                    0x50 // brightness of the battery LED (0-255)
-#define HS_BAT_LED_RED_BELOW                5    // percent
-#define HS_BAT_LED_YELLOW_BELOW             20   // percent
+#ifndef HS_MODE_LED_LEVEL
+#    define HS_MODE_LED_LEVEL               HS_BAT_LED_LEVEL // same LED showing the mode colours (0-255)
+#endif
+#ifndef HS_BAT_LED_RED_BELOW
+#    define HS_BAT_LED_RED_BELOW            5    // percent
+#endif
+#ifndef HS_BAT_LED_YELLOW_BELOW
+#    define HS_BAT_LED_YELLOW_BELOW         20   // percent
+#endif
+#ifndef HS_BAT_LED_BLINK_BELOW
+#    define HS_BAT_LED_BLINK_BELOW          0    // percent; red blinks below this (0 = never)
+#endif
 #define HS_CAPS_PIN                         C5
 #define HS_WIN_LOCK_PIN                     B0
 
