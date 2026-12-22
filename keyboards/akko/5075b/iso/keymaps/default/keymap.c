@@ -24,8 +24,8 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 
     [_FL] = LAYOUT( /* Base */
         _______,  KC_MYCM,  KC_MAIL,  KC_WSCH,  KC_WHOM,  KC_MSEL,  KC_MPLY,  KC_MPRV,  KC_MNXT,  _______,  _______,  _______,  _______,  RM_NEXT,  _______,
-        EE_CLR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,  RM_SPDU,  _______,  _______,   
-        _______,  _______,  _______,   KC_BT1,   KC_BT2,   KC_BT3,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,  _______,  _______,  
+        EE_CLR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,  RM_SPDU,  RM_PREV,  _______,   
+        _______,  _______,  _______,   KC_BT1,   KC_BT2,   KC_BT3,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  RM_HUED,  RM_HUEU,  _______,  _______,  
         _______,  _______,  _______,  _______,  _______,   _______,  _______,  _______,  _______,  RM_TOGG,  _______,  _______,           _______,  _______, 
         _______,  _______,  _______,  _______,  KC_CALC,  _______,  NK_TOGG,  _______,  KC_MUTE,  KC_VOLD,  KC_VOLU,  _______,  MO(_FBL), RM_VALU,  _______,
         UG_NEXT,  GU_TOGG,  _______,                     HS_BATQ,                                _______,  _______,  _______,  RM_SATU,  RM_VALD,  RM_SATD),
@@ -40,8 +40,8 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 
     [_MFL] = LAYOUT( /* Base */
         _______,  KC_F1,    KC_F2,    KC_F3,    KC_F4,    KC_F5,    KC_F6,    KC_F7,    KC_F8,    KC_F9,    KC_F10,   KC_F11,   KC_F12,   RM_NEXT,  _______,
-        EE_CLR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,  RM_SPDU,  _______,  _______,   
-        _______,  _______,  _______,   KC_BT1,   KC_BT2,   KC_BT3,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,  _______,  _______,  
+        EE_CLR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,  RM_SPDU,  RM_PREV,  _______,   
+        _______,  _______,  _______,   KC_BT1,   KC_BT2,   KC_BT3,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  RM_HUED,  RM_HUEU,  _______,  _______,  
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_TOGG,  _______,  _______,            _______,  _______, 
         _______,  _______,  _______,  _______,  KC_CALC,  _______,  NK_TOGG,  _______,  KC_MUTE,  KC_VOLD,  KC_VOLU,  _______,  MO(_FBL), RM_VALU,  _______,
         UG_NEXT,  _______,  _______,                      HS_BATQ,                                _______,  _______,  _______,  RM_SATU,  RM_VALD,  RM_SATD),
