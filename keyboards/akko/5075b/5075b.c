@@ -10,6 +10,8 @@
 // and the userspace handle that kind of thing.
 
 #include QMK_KEYBOARD_H
+#include <hal.h>
+#include "usb_main.h"
 #include "wls/wls.h"
 #include "rgb_rgblight.h"
 
@@ -321,7 +323,50 @@ static void bat_low_power_check(void) {
     }
 }
 
+// Workaround for a lost SETUP in the WB32 USB driver (ChibiOS-Contrib
+// WB32/LLD/USBv1). When the end of one control transfer and the next SETUP
+// packet arrive in the same EP0 interrupt, usb_serve_ep0_handler() only
+// completes the transfer and leaves the SETUP waiting in the FIFO, and no
+// new interrupt comes for it. The host then gets NAKs until its 5 s timeout,
+// so the keyboard took 5-10 s (or several reconnects) to work after
+// switching to USB. Measured on the board: a SETUP stuck 5088 ms with the
+// driver idle, between the address and the configuration.
+// If a SETUP has been waiting with the driver idle for 2 ms or more (the
+// interrupt handles it in microseconds), serve it here, with the USB
+// interrupt masked so the driver is not entered twice.
+static void usb_ep0_lost_setup_check(void) {
+    static uint32_t seen = 0;
+
+    if (USB_DRIVER.state == USB_STOP || USB_DRIVER.state == USB_UNINIT) {
+        seen = 0;
+        return;
+    }
+
+    NVIC_DisableIRQ((IRQn_Type)WB32_USB1_NUMBER); // keeps a pending interrupt pending
+    uint8_t index   = WB32_USB->INDEX;
+    WB32_USB->INDEX = 0;
+    uint8_t csr0    = WB32_USB->CSR0;
+    bool    idle    = USB_DRIVER.ep0state == USB_EP0_STP_WAITING || USB_DRIVER.ep0state == USB_EP0_ERROR;
+
+    if ((csr0 & USB_CSR0_OUTPKTRDY) && idle) {
+        if (!seen) {
+            seen = timer_read32() | 1;
+        } else if (timer_elapsed32(seen) >= 2) {
+            seen = 0;
+            if (csr0 & USB_CSR0_SETUPEND) WB32_USB->CSR0 = USB_CSR0_SVDSETUPEND;
+            _usb_isr_invoke_setup_cb(&USB_DRIVER, 0);
+            WB32_USB->INDEX = 0;
+        }
+    } else {
+        seen = 0;
+    }
+
+    WB32_USB->INDEX = index;
+    NVIC_EnableIRQ((IRQn_Type)WB32_USB1_NUMBER);
+}
+
 void housekeeping_task_kb(void) {
+    usb_ep0_lost_setup_check();
     wireless_task();
 
     uint8_t         hs_now_mode;
