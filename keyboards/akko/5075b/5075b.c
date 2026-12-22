@@ -285,6 +285,22 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
     return true;
 }
 
+// The two small LEDs beside the battery LED (active low). By default they
+// follow Caps Lock (left) and GUI lock (right). A keymap/userspace can take
+// them over: led_update_user() returning false frees the Caps LED, and
+// hs_win_lock_led_user() returning false frees the GUI lock LED.
+bool led_update_kb(led_t led_state) {
+    bool res = led_update_user(led_state);
+    if (res) {
+        gpio_write_pin(HS_CAPS_PIN, !led_state.caps_lock);
+    }
+    return res;
+}
+
+__attribute__((weak)) bool hs_win_lock_led_user(void) {
+    return true;
+}
+
 // Shut down after a minute at empty battery (not charging).
 static void bat_low_power_check(void) {
     static uint32_t battery_process_time = 0;
@@ -339,6 +355,10 @@ void housekeeping_task_kb(void) {
 
     // The LED boost converter is off while the cable powers the board.
     gpio_write_pin(HS_LED_BOOSTING_PIN, charging_state ? 0 : 1);
+
+    if (hs_win_lock_led_user()) {
+        gpio_write_pin(HS_WIN_LOCK_PIN, !keymap_config.no_gui);
+    }
 
     housekeeping_task_user();
 }
@@ -549,4 +569,7 @@ void lpwr_wakeup_hook(void) {
 
     gpio_write_pin_high(HS_LED_BOOSTING_PIN);
     gpio_write_pin_high(A9);
+
+    // The small LEDs were switched off before sleeping: show Caps Lock again.
+    led_update_kb(host_keyboard_led_state());
 }
